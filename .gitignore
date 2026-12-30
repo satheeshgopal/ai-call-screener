@@ -3,6 +3,11 @@
 .env.*
 !.env.example
 
+# Runtime local data files
+contacts.json
+blocklist.json
+caller_memory.json
+
 # Python
 __pycache__/
 *.py[cod]

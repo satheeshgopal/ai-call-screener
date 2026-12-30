@@ -2,7 +2,7 @@
 
 **Built for the [Twilio Voice AI Hackathon](https://twilio.devpost.com/) — Track 1: The Voice AI Agent**
 
-A real-time, voice-first AI call screener powered by **Twilio ConversationRelay** and **Google Gemini 2.5 Flash**. Trusted contacts bypass screening instantly; unknown callers converse naturally with an interruptible AI gatekeeper that decides in real time to **Approve & Transfer**, **Take a Message & SMS the Owner**, or **Block Spam** — complete with a live WebSocket dashboard and one-click **Simulated vs. Live Transfer** routing.
+A real-time, voice-first AI call screener powered by **Twilio ConversationRelay** and **Google Gemini 2.5 Flash**. Repeat spammers are auto-rejected instantly, trusted contacts bypass screening, and unknown callers converse naturally with an interruptible AI gatekeeper that adapts to your live **Owner Status Mode**, remembers returning callers, and bridges approved calls with **Owner Call Whisper** (`Press 1 to accept, 2 to decline`).
 
 ---
 
@@ -10,16 +10,17 @@ A real-time, voice-first AI call screener powered by **Twilio ConversationRelay*
 
 - **Real-Time Voice Screening (`<ConversationRelay>`)**: Low-latency Deepgram `nova-3-general` STT + ElevenLabs TTS with full barge-in (`interruptible="any"`) and DTMF detection.
 - **Gemini 2.5 Flash Function-Calling Gatekeeper**: Evaluates caller identity and intent in 1–2 spoken sentences and invokes structured routing tools:
-  - `approve_and_transfer` — bridges urgent/expected callers (deliveries, doctors, appointments) to your target number and sends an SMS alert.
-  - `take_message_and_hangup` — captures a clean summary + callback number for non-urgent legitimate callers and texts it to you.
-  - `reject_spam` — politely terminates telemarketers, robocalls, and suspicious callers.
-- **Trusted Contacts Whitelist**: Saved numbers in `contacts.json` bypass the AI screener immediately (manageable live from the dashboard).
-- **Live Transfer vs. Simulated Transfer Toggle**: Judges and testers can enter any Forward Target Number on the homepage and switch between:
-  - **Simulated Transfer (Verbal Demo)**: Speaks the approval & target destination without dialing out.
-  - **Live Transfer (`<Dial>`)**: Bridges approved calls directly to the target number via Twilio `<Dial>`.
-- **Real-Time Ops Dashboard (`/ws/dashboard`)**: Streams live transcripts, barge-in notifications, screening verdicts, and routing state updates to connected browsers.
-- **Built-In Browser Simulator & Outbound Call Trigger**: Test via an outbound Twilio call (`Screen Me Now`) or run the ConversationRelay WebSocket protocol directly in the browser.
-- **Optional Admin Passcode**: Set `ADMIN_PASSCODE` in `.env` so public visitors can test calls while only authorized users can change the Forward Target Number.
+  - `approve_and_transfer` — bridges approved callers to your target number and sends an SMS alert.
+  - `take_message_and_hangup` — captures a clean summary + callback number for non-urgent callers and texts it to you.
+  - `reject_spam` — politely terminates telemarketers/scammers and automatically adds them to the blocklist.
+- **Owner Call Whisper (`<Dial><Number url="/whisper">`)**: In Live Transfer mode, Twilio privately announces the caller's name and reason to the owner first (*"Press 1 to accept and connect, or press 2 to decline and take a message"*). If declined or unanswered, `/dial-status` speaks a polite fallback to the caller and texts the owner an SMS summary.
+- **Auto-Blocklist + Repeat-Caller Memory**:
+  - **Auto-Blocklist (`blocklist.json`)**: Numbers flagged by `reject_spam` are auto-blocked; repeat calls receive an instant `<Reject/>` at `/twiml` (zero AI tokens spent) with hit counters and 1-click unblock from the dashboard.
+  - **Repeat-Caller Memory (`caller_memory.json`)**: Approved and message callers are remembered so subsequent calls receive a personalized greeting (*"Hi Alex, welcome back..."*) and carry prior context into Gemini's prompt.
+- **Owner Status Modes (Dynamic AI Policy)**: Switch live between **Available**, **In a Meeting (Urgent Only)**, **Expecting Delivery / Visitor**, and **Do Not Disturb (Messages Only)** — plus an optional live note (e.g., *"Expecting FedEx package or Dr. Patel"*) injected into Gemini's prompt in real time.
+- **Trusted Contacts Whitelist**: Saved numbers in `contacts.json` bypass screening immediately.
+- **Live Transfer vs. Simulated Transfer Toggle**: Judges and testers can enter any Forward Target Number on the homepage and switch between **Simulated Transfer** (verbal demo readout) and **Live Transfer (`<Dial>`)** with one click.
+- **Real-Time Ops Dashboard & Browser Simulator**: Live transcripts, barge-in alerts, tabbed Contacts / Auto-Blocklist / Caller Memory manager, outbound `Screen Me Now` trigger, and a built-in ConversationRelay WebSocket simulator.
 
 ---
 
@@ -29,15 +30,17 @@ A real-time, voice-first AI call screener powered by **Twilio ConversationRelay*
 flowchart LR
     Caller["Incoming Caller"] --> Twilio["Twilio Voice Number"]
     Twilio -->|"POST /twiml"| FastAPI["FastAPI Backend (main.py)"]
-    FastAPI --> Check{"In contacts.json?"}
-    Check -->|"Yes (Whitelisted)"| Bypass["Live <Dial> or Simulated Greeting"]
-    Check -->|"No (Unknown)"| Relay["TwiML <Connect><ConversationRelay>"]
+    FastAPI --> Block{"In blocklist.json?"}
+    Block -->|"Yes (Repeat Spam)"| Reject["Instant <Reject/> (0 AI tokens)"]
+    Block -->|"No"| White{"In contacts.json?"}
+    White -->|"Yes (Trusted)"| Bypass["Live <Dial> or Simulated Greeting"]
+    White -->|"No (Unknown)"| Relay["<Connect><ConversationRelay> (Personalized if Remembered)"]
     Relay <-->|"wss://.../ws (JSON STT/TTS)"| FastAPI
-    FastAPI <-->|"Tool Calling"| Gemini["Google Gemini 2.5 Flash"]
+    FastAPI <-->|"Owner Status + Caller Memory + Tools"| Gemini["Google Gemini 2.5 Flash"]
     FastAPI -->|"calls(sid).update()"| Action{"Verdict Action"}
-    Action -->|"approve_and_transfer"| Transfer["/transfer (<Dial> or Simulated) + SMS"]
-    Action -->|"take_message_and_hangup"| Message["/hangup + SMS Summary"]
-    Action -->|"reject_spam"| Block["/hangup (Spam Blocked)"]
+    Action -->|"approve_and_transfer"| Transfer["/transfer -> /whisper (Press 1/2) -> /dial-status + SMS + Memory"]
+    Action -->|"take_message_and_hangup"| Message["/hangup + SMS Summary + Memory"]
+    Action -->|"reject_spam"| AutoBlock["/hangup + Auto-Add to blocklist.json"]
     FastAPI <-->|"wss://.../ws/dashboard"| Dashboard["Live Web Dashboard (static/index.html)"]
 ```
 
