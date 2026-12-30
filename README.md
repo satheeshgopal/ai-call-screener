@@ -58,7 +58,7 @@ flowchart LR
 ### 2. Install & Configure
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/satheeshgopal/ai-call-screener.git
 cd ai-call-screener
 python3 -m venv .venv
 source .venv/bin/activate
