@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Call Screener &amp; Gatekeeper</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-deep: #0b1222;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --sim-border: #f59e0b;
+      --sim-bg: #451a03;
+      --sim-text: #fde68a;
+      --live-border: #10b981;
+      --live-bg: #064e3b;
+      --live-text: #a7f3d0;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      max-width: 1040px;
+      margin: 1.5rem auto;
+      padding: 0 1rem 2rem;
+      line-height: 1.45;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      align-items: start;
+    }
+    @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.15rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .badges {
+      display: flex;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      background: var(--surface-deep);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+    .badge.ok { color: #a7f3d0; border-color: #065f46; }
+    .badge.ok .dot { background: #10b981; }
+    .badge.warn { color: #fde68a; border-color: #92400e; }
+    .badge.warn .dot { background: #f59e0b; }
+
+    h1 { margin: 0; font-size: 1.4rem; letter-spacing: -0.01em; }
+    h2 { margin: 0 0 0.75rem; font-size: 1.02rem; color: #e2e8f0; }
+
+    .meta-bar {
+      margin: 0.65rem 0 0;
+      font-size: 0.88rem;
+      color: #cbd5e1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem 1.25rem;
+    }
+
+    .row { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+    input[type="text"], input[type="tel"], input[type="password"] {
+      flex: 1;
+      min-width: 0;
+      padding: 0.55rem 0.65rem;
+      border-radius: 7px;
+      border: 1px solid #475569;
+      background: var(--bg);
+      color: #fff;
+      font-size: 0.9rem;
+    }
+    input:focus {
+      outline: none;
+      border-color: #38bdf8;
+    }
+
+    button {
+      padding: 0.55rem 0.95rem;
+      border: none;
+      border-radius: 7px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.danger { background: var(--danger); }
+    button.danger:hover { background: var(--danger-hover); }
+    button.secondary {
+      background: var(--surface-deep);
+      border: 1px solid #475569;
+      color: #e2e8f0;
+    }
+    button.secondary:hover { background: #1e293b; }
+    button.small { padding: 0.3rem 0.6rem; font-size: 0.78rem; }
+
+    .mode-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.55rem;
+      margin-top: 0.7rem;
+    }
+    .mode-btn {
+      background: var(--bg);
+      border: 1px solid #475569;
+      color: #cbd5e1;
+      padding: 0.65rem 0.75rem;
+      border-radius: 8px;
+      text-align: left;
+      cursor: pointer;
+      white-space: normal;
+    }
+    .mode-btn:hover { background: #172033; }
+    .mode-btn.active-sim {
+      border-color: var(--sim-border);
+      background: var(--sim-bg);
+      color: var(--sim-text);
+    }
+    .mode-btn.active-live {
+      border-color: var(--live-border);
+      background: var(--live-bg);
+      color: var(--live-text);
+    }
+    .mode-title { display: block; font-weight: 700; font-size: 0.88rem; }
+    .mode-desc { display: block; font-size: 0.76rem; opacity: 0.88; margin-top: 0.2rem; font-weight: 400; }
+
+    .status-banner {
+      margin-top: 0.7rem;
+      padding: 0.55rem 0.75rem;
+      border-radius: 7px;
+      background: var(--bg);
+      font-size: 0.83rem;
+      color: #93c5fd;
+      border: 1px solid var(--border);
+    }
+
+    #log {
+      height: 300px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      padding: 0.4rem 0.2rem;
+    }
+    .msg {
+      padding: 0.55rem 0.85rem;
+      border-radius: 10px;
+      max-width: 85%;
+      line-height: 1.4;
+      font-size: 0.91rem;
+      word-wrap: break-word;
+    }
+    .user { background: #334155; align-self: flex-end; border-bottom-right-radius: 3px; }
+    .agent { background: #1d4ed8; align-self: flex-start; border-bottom-left-radius: 3px; }
+    .sys { font-size: 0.8rem; color: var(--muted); align-self: center; text-align: center; }
+
+    .pill {
+      display: inline-block;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .APPROVED { background: #065f46; color: #6ee7b7; }
+    .WHITELISTED { background: #1e40af; color: #93c5fd; }
+    .MESSAGE { background: #854d0e; color: #fde047; }
+    .BLOCKED { background: #7f1d1d; color: #fca5a5; }
+
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.89rem;
+      gap: 0.5rem;
+    }
+    .list-item:last-child { border-bottom: none; }
+
+    code {
+      background: var(--bg);
+      padding: 0.15rem 0.4rem;
+      border-radius: 4px;
+      color: #38bdf8;
+      font-size: 0.85em;
+    }
+
+    .sim-box {
+      margin-top: 0.85rem;
+      padding-top: 0.8rem;
+      border-top: 1px solid var(--border);
+    }
+    .sim-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.5rem;
+    }
+    .hint { font-size: 0.8rem; color: var(--muted); margin: 0.35rem 0 0; }
+    .error-text { font-size: 0.8rem; color: #f87171; margin: 0.4rem 0 0; min-height: 1.1em; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="header-top">
+      <h1>AI Call Screener &amp; Gatekeeper</h1>
+      <div class="badges">
+        <span id="badgeWs" class="badge warn"><span class="dot"></span>Connecting...</span>
+        <span id="badgeGemini" class="badge"><span class="dot"></span>Gemini</span>
+        <span id="badgeTwilio" class="badge"><span class="dot"></span>Twilio</span>
+      </div>
+    </div>
+    <div class="meta-bar">
+      <span><strong>Public Number to Call:</strong> <code id="twilioNum">Loading...</code></span>
+      <span><strong>Webhook:</strong> <code id="webhookUrl">Loading...</code></span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>1. Call Routing &amp; Forward Target</h2>
+        <label for="forwardInput" style="font-size:0.84rem;color:#94a3b8;">
+          Forward Target Number (E.164 format, e.g. +14155550199 or +919876543210)
+        </label>
+        <div class="row">
+          <input id="forwardInput" type="tel" placeholder="+14155550199" />
+          <button type="button" onclick="saveSettings()">Save Target</button>
+        </div>
+
+        <div id="passcodeRow" class="row" style="display:none;">
+          <input id="passcodeInput" type="password" placeholder="Admin passcode required to change routing" />
+        </div>
+
+        <div class="mode-group">
+          <button id="btnSim" type="button" class="mode-btn" onclick="setTransferMode(true)">
+            <span class="mode-title">Simulated Transfer</span>
+            <span class="mode-desc">Speaks confirmation &amp; target number without dialing out (best for demos)</span>
+          </button>
+          <button id="btnLive" type="button" class="mode-btn" onclick="setTransferMode(false)">
+            <span class="mode-title">Live Transfer (&lt;Dial&gt;)</span>
+            <span class="mode-desc">Bridges approved calls directly to the Forward Target Number</span>
+          </button>
+        </div>
+
+        <div id="routingBanner" class="status-banner">Loading routing mode...</div>
+        <p id="settingsError" class="error-text"></p>
+      </div>
+
+      <div class="card">
+        <h2>2. Trusted Contacts (Bypass AI Screener)</h2>
+        <div class="row">
+          <input id="contactName" type="text" placeholder="Name (e.g., Mom)" />
+          <input id="contactPhone" type="tel" placeholder="+919876543210" />
+          <button type="button" onclick="addContact()">Add</button>
+        </div>
+        <div id="contactList" style="margin-top:0.65rem;"></div>
+      </div>
+
+      <div class="card">
+        <h2>3. Test Unknown Caller Flow</h2>
+        <div class="row">
+          <input id="testPhoneInput" type="tel" placeholder="Your verified phone (+91...)" />
+          <button type="button" class="danger" onclick="placeTestCall()">Screen Me Now</button>
+        </div>
+        <p id="callFeedback" class="hint"></p>
+
+        <div class="sim-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+            <strong style="font-size:0.86rem;color:#e2e8f0;">Browser WebSocket Simulator (ConversationRelay Protocol)</strong>
+            <button id="simToggleBtn" type="button" class="secondary small" onclick="toggleSimCall()">Start Sim Call</button>
+          </div>
+          <p class="hint">Test Gemini 2.5 Flash screening &amp; tool calls right here over <code>/ws</code> without dialing.</p>
+          <div id="simControls" style="display:none;margin-top:0.55rem;">
+            <div class="row">
+              <input id="simPromptInput" type="text" placeholder="Speak as the caller (e.g., Hi, I'm Alex from FedEx at your gate)..." onkeydown="if(event.key==='Enter') sendSimPrompt()" />
+              <button type="button" onclick="sendSimPrompt()">Send</button>
+            </div>
+            <div class="sim-presets">
+              <button type="button" class="secondary small" onclick="sendPreset('Hi, I am Alex from FedEx with an urgent signature package at your front gate.')">Delivery (Approve)</button>
+              <button type="button" class="secondary small" onclick="sendPreset('Hi, this is Priya from Acme Recruiting. Nothing urgent, just wanted to leave a note to chat next week.')">Recruiter (Message)</button>
+              <button type="button" class="secondary small" onclick="sendPreset('Congratulations! Your car extended warranty is expiring today, press 1 to buy our special offer!')">Spammer (Block)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>Live Screening Transcript</h2>
+        <div id="log"><div class="sys">Dial the Twilio number from an unlisted number to test...</div></div>
+      </div>
+
+      <div class="card">
+        <h2>Screening Decisions &amp; Call Log</h2>
+        <div id="verdictList"><div class="sys">No calls screened yet.</div></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const log = document.getElementById("log");
+
+    let ws = null;
+    let simWs = null;
+    let simulatedTransfer = true;
+    let currentLogs = [];
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function setBadge(id, text, state) {
+      const el = document.getElementById(id);
+      el.className = "badge" + (state ? " " + state : "");
+      el.innerHTML = `<span class="dot"></span>${escapeHtml(text)}`;
+    }
+
+    function syncRoutingUI(settings) {
+      simulatedTransfer = Boolean(settings.simulated_transfer);
+      document.getElementById("forwardInput").value = settings.forward_to || "";
+      document.getElementById("btnSim").className = "mode-btn" + (simulatedTransfer ? " active-sim" : "");
+      document.getElementById("btnLive").className = "mode-btn" + (!simulatedTransfer ? " active-live" : "");
+
+      const target = escapeHtml(settings.forward_to || "Not set");
+      const banner = document.getElementById("routingBanner");
+      if (simulatedTransfer) {
+        banner.innerHTML = `Active Mode: <strong>Simulated Transfer</strong> &rarr; Target: <code>${target}</code> (verbal demo readout)`;
+      } else {
+        banner.innerHTML = `Active Mode: <strong>Live Transfer (&lt;Dial&gt;)</strong> &rarr; Bridging approved calls to <code>${target}</code>`;
+      }
+    }
+
+    function addLine(cls, text) {
+      const div = document.createElement("div");
+      div.className = `msg ${cls}`;
+      div.textContent = text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function renderContacts(contacts) {
+      const el = document.getElementById("contactList");
+      if (!contacts || !contacts.length) {
+        el.innerHTML = '<div class="sys">No saved contacts. All callers will be screened.</div>';
+        return;
+      }
+      el.innerHTML = contacts.map(c => `
+        <div class="list-item">
+          <span><strong>${escapeHtml(c.name)}</strong> &mdash; <code>${escapeHtml(c.phone)}</code></span>
+          <button type="button" class="danger small" onclick="removeContact('${encodeURIComponent(c.phone)}')">Remove</button>
+        </div>
+      `).join("");
+    }
+
+    function formatTime(iso) {
+      if (!iso) return "";
+      try {
+        return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      } catch {
+        return "";
+      }
+    }
+
+    function renderLogs(logs) {
+      const el = document.getElementById("verdictList");
+      if (!logs || !logs.length) {
+        el.innerHTML = '<div class="sys">No calls screened yet.</div>';
+        return;
+      }
+      el.innerHTML = logs.map(item => {
+        const verdict = escapeHtml(item.verdict);
+        const timeStr = formatTime(item.timestamp);
+        return `
+          <div class="list-item" style="flex-direction:column;align-items:flex-start;gap:0.25rem;">
+            <div style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+              <div><span class="pill ${verdict}">${verdict}</span> &nbsp;<code>${escapeHtml(item.caller)}</code></div>
+              <span style="font-size:0.74rem;color:#64748b;">${escapeHtml(timeStr)}</span>
+            </div>
+            <div style="font-size:0.86rem;color:#cbd5e1;">${escapeHtml(item.summary)}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function connectDashboard() {
+      ws = new WebSocket(`${proto}//${location.host}/ws/dashboard`);
+      ws.onopen = () => setBadge("badgeWs", "Live Dashboard", "ok");
+      ws.onclose = () => {
+        setBadge("badgeWs", "Reconnecting...", "warn");
+        setTimeout(connectDashboard, 2000);
+      };
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        if (data.type === "init") {
+          document.getElementById("twilioNum").textContent = data.twilio_number || "Not set";
+          document.getElementById("webhookUrl").textContent = data.public_domain
+            ? `https://${data.public_domain}/twiml`
+            : `${location.origin}/twiml`;
+          document.getElementById("passcodeRow").style.display = data.passcode_required ? "flex" : "none";
+          setBadge("badgeGemini", data.gemini_configured ? "Gemini Ready" : "Gemini Key Missing", data.gemini_configured ? "ok" : "warn");
+          setBadge("badgeTwilio", data.twilio_configured ? "Twilio Ready" : "Twilio Not Set", data.twilio_configured ? "ok" : "warn");
+          syncRoutingUI(data.settings);
+          renderContacts(data.contacts);
+          currentLogs = data.logs || [];
+          renderLogs(currentLogs);
+        } else if (data.type === "contacts_updated") {
+          renderContacts(data.contacts);
+        } else if (data.type === "settings_updated") {
+          syncRoutingUI(data.settings);
+        } else if (data.type === "call_started") {
+          log.innerHTML = "";
+          addLine("sys", `Incoming unlisted caller: ${data.caller}`);
+        } else if (data.type === "transcript") {
+          addLine(data.role, `${data.role === "user" ? "Caller" : "Screener"}: ${data.text}`);
+        } else if (data.type === "verdict") {
+          currentLogs.unshift(data.record);
+          renderLogs(currentLogs);
+          addLine("sys", `Decision: ${data.record.verdict} — ${data.record.summary}`);
+        } else if (data.type === "status") {
+          addLine("sys", data.message);
+        } else if (data.type === "call_ended") {
+          addLine("sys", "Call disconnected.");
+        }
+      };
+    }
+
+    function setTransferMode(isSim) {
+      simulatedTransfer = isSim;
+      saveSettings();
+    }
+
+    async function saveSettings() {
+      const errEl = document.getElementById("settingsError");
+      errEl.textContent = "";
+      const passcodeEl = document.getElementById("passcodeInput");
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          forward_to: document.getElementById("forwardInput").value,
+          simulated_transfer: simulatedTransfer,
+          passcode: passcodeEl ? passcodeEl.value : "",
+        }),
+      });
+      if (!res.ok) {
+        const out = await res.json().catch(() => ({}));
+        errEl.textContent = out.detail || "Could not update routing settings.";
+      }
+    }
+
+    async function addContact() {
+      const name = document.getElementById("contactName").value;
+      const phone = document.getElementById("contactPhone").value;
+      if (!phone.trim()) return;
+      await fetch("/api/contacts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, phone }),
+      });
+      document.getElementById("contactName").value = "";
+      document.getElementById("contactPhone").value = "";
+    }
+
+    async function removeContact(encodedPhone) {
+      await fetch(`/api/contacts/${encodedPhone}`, { method: "DELETE" });
+    }
+
+    async function placeTestCall() {
+      const to_number = document.getElementById("testPhoneInput").value;
+      const fb = document.getElementById("callFeedback");
+      if (!to_number.trim()) return;
+      fb.textContent = "Dialing...";
+      const res = await fetch("/api/outbound-call", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to_number }),
+      });
+      const out = await res.json().catch(() => ({}));
+      fb.textContent = res.ok ? `Ringing ${to_number}...` : `Error: ${out.detail || "Call failed"}`;
+    }
+
+    function toggleSimCall() {
+      const btn = document.getElementById("simToggleBtn");
+      const controls = document.getElementById("simControls");
+      if (simWs && simWs.readyState === WebSocket.OPEN) {
+        simWs.close();
+        return;
+      }
+      simWs = new WebSocket(`${proto}//${location.host}/ws`);
+      simWs.onopen = () => {
+        btn.textContent = "End Sim Call";
+        btn.className = "danger small";
+        controls.style.display = "block";
+        simWs.send(JSON.stringify({
+          type: "setup",
+          callSid: "SIM_" + Date.now(),
+          from: "+15550199999",
+        }));
+      };
+      simWs.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "end" && simWs) {
+          simWs.close();
+        }
+      };
+      simWs.onclose = () => {
+        simWs = null;
+        btn.textContent = "Start Sim Call";
+        btn.className = "secondary small";
+        controls.style.display = "none";
+      };
+    }
+
+    function sendSimPrompt() {
+      const input = document.getElementById("simPromptInput");
+      const text = input.value.trim();
+      if (!text || !simWs || simWs.readyState !== WebSocket.OPEN) return;
+      simWs.send(JSON.stringify({ type: "prompt", voicePrompt: text }));
+      input.value = "";
+    }
+
+    function sendPreset(text) {
+      if (!simWs || simWs.readyState !== WebSocket.OPEN) return;
+      simWs.send(JSON.stringify({ type: "prompt", voicePrompt: text }));
+    }
+
+    connectDashboard();
+  </script>
+</body>
+</html>
